@@ -116,8 +116,16 @@ DATABASE_URL=postgresql://postgres.<project-ref>:<password>@aws-0-<region>.poole
 - The **direct connection** (`db.<project-ref>.supabase.co:5432`) also works, but only over IPv6
   unless you have Supabase's IPv4 add-on.
 - The **transaction pooler** (port 6543) works for the engine: the bot detects it and turns off
-  prepared-statement caching. Prisma migrations cannot run through it, so use the session
-  pooler URL if you ever run `npm run migrate:deploy`.
+  prepared-statement caching. Prisma migrations cannot run through it, so put the session
+  pooler URL in `DIRECT_URL` (Prisma uses it instead of `DATABASE_URL`) before you run
+  `npm run migrate:deploy`.
+- **Connection limit.** The session pooler holds one database connection for every open client,
+  and Supabase allows only about 15 of them (*Database → Settings → Pool size*) for the whole
+  database, shared with any other app on it. Each Tradlysis process (engine, api, analyzer) opens
+  at most `DB_POOL_SIZE + DB_MAX_OVERFLOW` connections (2 + 2 by default). If decision cycles fail
+  with `EMAXCONNSESSION max clients reached in session mode`, the pooler is full: switch
+  `DATABASE_URL` to the transaction pooler (port 6543, which shares its connections between
+  clients) and keep the session URL in `DIRECT_URL`, or lower these two values.
 - If your password contains special characters (`@`, `:`, `/`, `#`, `?`), URL-encode them
   (for example `@` becomes `%40`).
 - You don't need the bundled `db` service (`--profile local-db`) when using Supabase.

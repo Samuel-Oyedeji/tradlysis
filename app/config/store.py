@@ -50,6 +50,8 @@ IMPORT_LOCK_KEY = 7_214_990_332
 ENV_ONLY_KEYS = (
     "database_url",
     "db_auto_create_tables",
+    "db_pool_size",
+    "db_max_overflow",
     "dashboard_username",
     "dashboard_password",
     "config_password",

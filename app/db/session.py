@@ -27,8 +27,10 @@ class Database:
         self.engine: AsyncEngine = create_async_engine(
             settings.sqlalchemy_database_url,
             pool_pre_ping=True,
-            pool_size=5,
-            max_overflow=5,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+            # Wait for a free connection instead of failing when this process is busy.
+            pool_timeout=60,
             connect_args=connect_args,
         )
         self.sessionmaker = async_sessionmaker(self.engine, expire_on_commit=False)

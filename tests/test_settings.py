@@ -64,6 +64,19 @@ def test_supabase_urls():
     assert not is_transaction_pooler("")
 
 
+def test_database_pool_is_small_and_configurable():
+    from app.db.session import Database
+
+    url = "postgresql://postgres.abcd:pw@aws-0-eu-west-2.pooler.supabase.com:5432/postgres"
+    db = Database(make_settings(database_url=url))
+    # engine + api + analyzer must fit in Supabase's ~15 session-pooler clients
+    assert 3 * (db.engine.pool.size() + db.engine.pool._max_overflow) < 15
+    db = Database(make_settings(database_url=url, db_pool_size=1, db_max_overflow=0))
+    assert db.engine.pool.size() == 1 and db.engine.pool._max_overflow == 0
+    with pytest.raises(ValidationError):
+        make_settings(db_pool_size=0)
+
+
 def test_missing_credentials_detected():
     s = make_settings(capital_demo_api_key="")
     with pytest.raises(RuntimeError, match="CAPITAL_DEMO_API_KEY"):

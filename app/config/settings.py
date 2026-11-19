@@ -80,6 +80,11 @@ class Settings(BaseSettings):
     database_url: str = ""
     # Create the bot's missing tables at start-up (never alters or drops anything).
     db_auto_create_tables: bool = True
+    # Connections each process (engine, api, analyzer) keeps open, plus the extra ones it may open
+    # under load. Supabase's session pooler allows only ~15 clients for the whole database (shared
+    # with any other app on it), so keep (pool + overflow) x processes well below that.
+    db_pool_size: int = Field(default=2, ge=1, le=20)
+    db_max_overflow: int = Field(default=2, ge=0, le=20)
 
     # --- Experiment ------------------------------------------------------------------
     experiment_name: str = "v1-trend-pullback-eur-usd"

@@ -9,6 +9,8 @@ export default defineConfig({
     path: "prisma/migrations",
   },
   datasource: {
-    url: env("DATABASE_URL"),
+    // DIRECT_URL (optional): a session-pooler or direct URL for migrations, when DATABASE_URL
+    // points at Supabase's transaction pooler (port 6543), which Prisma migrations cannot use.
+    url: process.env.DIRECT_URL || env("DATABASE_URL"),
   },
 });
