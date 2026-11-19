@@ -364,13 +364,15 @@ class Reconciler:
             row.current_units = 0
             row.r_multiple = r_mult
             row.raw = {**(row.raw or {}), "closed": activity, "realized_pl_source": "computed_from_prices"}
+        currency = self.account.currency if self.account else ""
+        title, message = close_alert(trade.direction, trade.instrument, reason, close_price, realized, r_mult, currency)
         await self.executor._for(trade.experiment).info(
             COMPONENT,
             "TRADE_CLOSED",
-            f"{trade.direction} {trade.instrument} closed ({reason}) @ {close_price}: "
-            f"P/L {realized} ({'n/a' if r_mult is None else f'{r_mult:+.2f}R'})",
+            message,
             alert=True,
             dedup_key=f"closed_{trade.broker_trade_id}",
+            title=title,
         )
 
     def _realized_pl(self, trade: Trade, close_price: float | None) -> Decimal | None:
@@ -547,6 +549,41 @@ def r_multiple(direction: str, open_price: float, close_price: float | None, ris
 
 
 SOURCE_REASONS = {"SL": "STOP_LOSS", "TP": "TAKE_PROFIT", "CLOSE_OUT": "MARGIN_CLOSEOUT"}
+
+# How a close reads in Telegram: an icon and words for the reason, and a coloured result heading.
+CLOSE_REASON_LABELS = {
+    "TAKE_PROFIT": "🎯 Take profit",
+    "STOP_LOSS": "🛑 Stop loss",
+    "MARGIN_CLOSEOUT": "🚨 Margin close-out",
+    "CLOSED": "✋ Closed",
+    "CLOSED_UNKNOWN": "❔ Closed (details unavailable)",
+}
+# Results within this many R of zero (e.g. a stop moved to entry) count as break-even.
+BREAK_EVEN_R = 0.05
+
+
+def close_alert(
+    direction: str, instrument: str, reason: str, close_price: float | None,
+    realized: Decimal | None, r_mult: float | None, currency: str = "",
+) -> tuple[str, str]:
+    """Telegram heading and message for a closed trade: 🟢 win, 🔴 loss, ⚪ break-even."""
+    if r_mult is not None:
+        outcome = 0 if abs(r_mult) < BREAK_EVEN_R else (1 if r_mult > 0 else -1)
+    elif realized is not None:
+        outcome = (realized > 0) - (realized < 0)
+    else:
+        outcome = None
+    r_text = "" if r_mult is None else f" {r_mult:+.2f}R"
+    title = {
+        1: f"🟢 WIN{r_text}",
+        -1: f"🔴 LOSS{r_text}",
+        0: f"⚪ BREAK-EVEN{r_text}",
+        None: "🏁 Trade closed",
+    }[outcome]
+    label = CLOSE_REASON_LABELS.get(reason, reason.replace("_", " ").capitalize())
+    price = "" if close_price is None else f" @ {close_price}"
+    pl = "n/a" if realized is None else f"{realized:+.2f}{f' {currency}' if currency else ''}"
+    return title, f"{direction} {instrument} · {label}{price}\nP/L {pl}"
 
 
 def _close_reason(activity: dict[str, Any] | None, trade: Trade, close_price: float | None) -> str:

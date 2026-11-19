@@ -120,3 +120,22 @@ def test_setup_message_shows_plan_and_model_verdict():
                            reason_codes=["NO_ROOM_TO_TARGET"], valid=True)
     assert _setup_message("EUR_USD", st, wait).endswith("Model: WAIT (55%), no trade (NO_ROOM_TO_TARGET)")
     assert _setup_message("EUR_USD", st, prefilter_wait(["NEWS_BLACKOUT"])).endswith("No trade: NEWS_BLACKOUT")
+
+
+async def test_closed_trade_alert_is_colour_coded():
+    from decimal import Decimal
+
+    from app.reconciliation.reconciler import close_alert
+
+    n, tg = notifier()
+    title, msg = close_alert("SELL", "AUD_USD", "TAKE_PROFIT", 0.67313, Decimal("6.696"), 2.93, "USD")
+    await n.info("x", "TRADE_CLOSED", msg, alert=True, title=title)
+    assert tg.sent == ["[DEMO] 🟢 WIN +2.93R\nSELL AUD_USD · 🎯 Take profit @ 0.67313\nP/L +6.70 USD"]
+
+    title, msg = close_alert("SELL", "EUR_USD", "STOP_LOSS", 1.09814, Decimal("-2.366"), -1.0)
+    assert title == "🔴 LOSS -1.00R"
+    assert msg == "SELL EUR_USD · 🛑 Stop loss @ 1.09814\nP/L -2.37"
+    assert close_alert("BUY", "EUR_USD", "CLOSED", 1.1, Decimal("0.01"), 0.01)[0] == "⚪ BREAK-EVEN +0.01R"
+    assert close_alert("BUY", "EUR_USD", "CLOSED_UNKNOWN", None, None, None) == (
+        "🏁 Trade closed", "BUY EUR_USD · ❔ Closed (details unavailable)\nP/L n/a"
+    )

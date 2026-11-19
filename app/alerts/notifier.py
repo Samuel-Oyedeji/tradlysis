@@ -91,7 +91,9 @@ class Notifier:
         *,
         alert: bool | None = None,
         dedup_key: str | None = None,
+        title: str | None = None,
     ) -> None:
+        """``title`` replaces the standard Telegram heading for ``event_type`` (e.g. a trade's result)."""
         details = details or {}
         if self.experiment:
             details = {"experiment": self.experiment, **details}
@@ -114,10 +116,11 @@ class Notifier:
 
         should_alert = alert if alert is not None else level in (EventLevel.ERROR, EventLevel.CRITICAL)
         if should_alert:
-            await self._alert(level, component, event_type, message, dedup_key or event_type)
+            await self._alert(level, component, event_type, message, dedup_key or event_type, title)
 
     async def _alert(
-        self, level: EventLevel, component: str, event_type: str, message: str, key: str
+        self, level: EventLevel, component: str, event_type: str, message: str, key: str,
+        title: str | None = None,
     ) -> None:
         if self.telegram is None or not self.telegram.enabled:
             return
@@ -127,7 +130,7 @@ class Notifier:
             return
         self._last_sent[key] = now
         prefix = f"{self.label} " if self.label else ""
-        title = _TITLES.get(event_type) or f"{_LEVEL_EMOJI.get(level, '')} {event_type.replace('_', ' ').capitalize()}"
+        title = title or _TITLES.get(event_type) or f"{_LEVEL_EMOJI.get(level, '')} {event_type.replace('_', ' ').capitalize()}"
         text = f"{prefix}{title}\n{message}"
         await self.telegram.send(text)
 
