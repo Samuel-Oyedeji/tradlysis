@@ -77,6 +77,18 @@ def test_database_pool_is_small_and_configurable():
         make_settings(db_pool_size=0)
 
 
+def test_database_calls_cannot_hang_forever():
+    from app.db.session import COMMAND_TIMEOUT_SECONDS, POOL_RECYCLE_SECONDS, Database
+
+    for port in (5432, 6543):  # session and transaction pooler
+        url = f"postgresql://postgres.abcd:pw@aws-0-eu-west-2.pooler.supabase.com:{port}/postgres"
+        db = Database(make_settings(database_url=url))
+        assert db.connect_args["command_timeout"] == COMMAND_TIMEOUT_SECONDS
+        assert db.connect_args["timeout"] > 0
+        assert db.engine.pool._recycle == POOL_RECYCLE_SECONDS
+    assert db.connect_args["statement_cache_size"] == 0  # pooler settings kept alongside
+
+
 def test_missing_credentials_detected():
     s = make_settings(capital_demo_api_key="")
     with pytest.raises(RuntimeError, match="CAPITAL_DEMO_API_KEY"):

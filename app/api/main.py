@@ -60,6 +60,9 @@ STATIC_DIR = Path(__file__).parent / "static"
 HEARTBEAT_MAX_AGE_SECONDS = 60
 CSRF_HEADER_VALUE = "tradlysis"
 CONFIG_CACHE_SECONDS = 3.0
+# Nearly every endpoint waits for the configuration behind one lock: a load that hangs must not
+# hang the whole API (nginx then answers 504 to everything), so it gives up after this long.
+CONFIG_LOAD_TIMEOUT_SECONDS = 20.0
 CONFIG_UNLOCK_SECONDS = 15 * 60
 CONFIG_MAX_FAILED_UNLOCKS = 5  # per CONFIG_UNLOCK_LOCKOUT_SECONDS
 CONFIG_UNLOCK_LOCKOUT_SECONDS = 5 * 60
@@ -172,13 +175,28 @@ def create_app(settings: Settings | None = None, db: Database | None = None) -> 
 
     async def load_config(database: Database, *, fresh: bool = False) -> Configuration:
         async with config_lock:
-            if fresh or config_cache["value"] is None or time.monotonic() - config_cache["at"] > CONFIG_CACHE_SECONDS:
-                config = await store.load_configuration(database, settings)
+            cached = config_cache["value"]
+            if fresh or cached is None or time.monotonic() - config_cache["at"] > CONFIG_CACHE_SECONDS:
+                try:
+                    config = await asyncio.wait_for(
+                        store.load_configuration(database, settings), CONFIG_LOAD_TIMEOUT_SECONDS
+                    )
+                except Exception as exc:
+                    if fresh or cached is None:
+                        log.warning("loading the configuration failed: %r", exc)
+                        raise HTTPException(
+                            status.HTTP_503_SERVICE_UNAVAILABLE, "Database not responding, try again shortly"
+                        ) from exc
+                    # A read can live with the last configuration it saw; the next request retries.
+                    log.warning("loading the configuration failed, using the cached one: %r", exc)
+                    return cached
                 if not config.experiments:
                     # Nothing stored yet (e.g. a database the engine never started on): the ENV's experiment.
                     config.experiments = store.single_experiment(config.settings).experiments
                 config_cache.update(at=time.monotonic(), value=config)
             return config_cache["value"]
+
+    app.state.load_config = load_config
 
     async def get_config(database: Database = Depends(get_db)) -> Configuration:
         return await load_config(database)
